@@ -2,7 +2,7 @@
 
 Wisdm is a chat app where you talk to an AI wardrobe stylist. Ask about outfits, clothing, accessories and fragrances, and Wisdm puts a full look together with approximate prices and where to buy each item. Anything outside fashion gets a polite redirect.
 
-**Live link:** `https://YOUR-APP.vercel.app` (replace with your Vercel deployment URL)
+**Live link:** `https://wisdm-chatapp.vercel.app/`
 
 ## Features
 
