@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="eclipse">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wisdm | AI Fashion Specialist</title>
+    <!-- apply the saved theme before the page paints (no flash) -->
+    <script>
+      try {
+        const saved = localStorage.getItem("wisdm-theme");
+        if (saved === "eclipse" || saved === "solstice") document.documentElement.dataset.theme = saved;
+      } catch (e) {}
+    </script>
+    <link rel="stylesheet" href="/global.css" />
+    <link rel="stylesheet" href="/markdown.css" />
+    <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/lib/marked.umd.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+  </head>
+  <body>
+    <nav>
+      <h1><span class="logo">◈</span> Wis<span class="accent">dm</span></h1>
+      <p class="tagline">AI fashion &amp; style specialist</p>
+      <button type="button" id="theme-toggle" class="btn btn-ghost" aria-label="Switch theme"></button>
+    </nav>
+
+    <div class="layout">
+      <!-- Control deck: model selector + suggestions -->
+      <aside class="deck">
+        <section class="panel">
+          <h2>Model</h2>
+          <select id="model" name="model" form="chat-form" aria-label="Choose a Gemini model">
+            <% models.forEach(m => { %>
+              <option value="<%= m.id %>" data-note="<%= m.note %>" <%= m.id === selectedModel ? "selected" : "" %>><%= m.label %></option>
+            <% }) %>
+          </select>
+          <p class="hint" id="model-note"></p>
+        </section>
+
+        <section class="panel">
+          <h2>Try asking</h2>
+          <div class="chips">
+            <button type="button" class="chip" data-prompt="What is the best suit, watch and fragrance combination for a winter evening event? Include approximate prices and where to buy each item.">Winter evening: suit + watch + fragrance</button>
+            <button type="button" class="chip" data-prompt="What should I wear to a summer wedding? Give me a full outfit with prices and where to buy.">Summer wedding outfit</button>
+            <button type="button" class="chip" data-prompt="Help me build a capsule wardrobe of 15 pieces on a budget.">Budget capsule wardrobe</button>
+            <button type="button" class="chip" data-prompt="Which perfumes work for all-day office wear? Include prices and where to buy.">All-day office fragrances</button>
+          </div>
+        </section>
+
+        <p class="count"><%= chats.length %> message<%= chats.length === 1 ? "" : "s" %> in this chat</p>
+      </aside>
+
+      <!-- Chat -->
+      <main class="chat-area">
+        <div class="chats" id="chats">
+          <% if (chats.length === 0) { %>
+            <div class="empty">
+              <div class="empty-mark">◈</div>
+              <h2>Hi, I'm Wisdm.</h2>
+              <p>Ask me anything about outfits, clothing, accessories and fragrance. Tell me the occasion, season and budget, and I'll put the whole look together.</p>
+            </div>
+          <% } %>
+
+          <% chats.forEach(c => {
+               const found = models.find(m => m.id === c.model);
+               const modelLabel = found ? found.label : "Gemini";
+          %>
+            <article class="msg user">
+              <div class="bubble"><%= c.user_prompt %></div>
+              <time class="local-dt" datetime="<%= new Date(c.createdAt).toISOString() %>"></time>
+            </article>
+
+            <article class="msg ai">
+              <div class="avatar">W</div>
+              <div class="card">
+                <div class="meta">
+                  <span class="who">Wisdm</span>
+                  <span class="model-tag"><%= modelLabel %></span>
+                  <time class="local-dt" datetime="<%= new Date(c.updatedAt || c.createdAt).toISOString() %>"></time>
+                </div>
+                <div class="ai-text markdown-body"><%= c.ai_response %></div>
+              </div>
+            </article>
+          <% }) %>
+        </div>
+
+        <% if (error) { %>
+          <div class="error" role="alert"><%= error %></div>
+        <% } %>
+
+        <form id="chat-form" class="composer" action="/new" method="post">
+          <textarea id="prompt" name="prompt" rows="1" maxlength="2000" placeholder="Ask Wisdm anything about style..." required><%= draft %></textarea>
+          <button type="submit" id="send" class="btn btn-primary">Send</button>
+        </form>
+      </main>
+    </div>
+
+    <script>
+      const html = document.documentElement;
+      const form = document.getElementById("chat-form");
+      const promptBox = document.getElementById("prompt");
+      const sendBtn = document.getElementById("send");
+      const chatsEl = document.getElementById("chats");
+      const modelSelect = document.getElementById("model");
+      const modelNote = document.getElementById("model-note");
+      const themeBtn = document.getElementById("theme-toggle");
+
+      // ---------- theme toggle (one button, shows the current theme name) ----------
+      const THEMES = { eclipse: { name: "Eclipse" }, solstice: { name: "Solstice" } };
+
+      function paintThemeButton() {
+        const t = THEMES[html.dataset.theme] || THEMES.eclipse;
+        themeBtn.textContent = t.name;
+        themeBtn.title = "Click to switch theme";
+      }
+
+      themeBtn.addEventListener("click", () => {
+        const next = html.dataset.theme === "eclipse" ? "solstice" : "eclipse";
+        html.dataset.theme = next;
+        try { localStorage.setItem("wisdm-theme", next); } catch (e) {}
+        paintThemeButton();
+      });
+      paintThemeButton();
+
+      // ---------- date & time come from the user's system ----------
+      function stamp(iso) {
+        const d = new Date(iso);
+        return (
+          d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) +
+          ", " +
+          d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+        );
+      }
+      document.querySelectorAll("time.local-dt").forEach((el) => {
+        el.textContent = stamp(el.getAttribute("datetime"));
+      });
+
+      // ---------- render the AI's markdown safely ----------
+      if (window.DOMPurify) {
+        DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+          if (node.tagName === "A") {
+            node.setAttribute("target", "_blank");
+            node.setAttribute("rel", "noopener noreferrer");
+          }
+        });
+      }
+      document.querySelectorAll(".ai-text").forEach((el) => {
+        if (window.marked && window.DOMPurify) {
+          el.innerHTML = DOMPurify.sanitize(marked.parse(el.textContent));
+        }
+      });
+
+      // ---------- model selector (remembered between visits) ----------
+      function showModelNote() {
+        modelNote.textContent = modelSelect.selectedOptions[0]?.dataset.note || "";
+      }
+      try {
+        const savedModel = localStorage.getItem("wisdm-model");
+        if (savedModel && [...modelSelect.options].some((o) => o.value === savedModel)) {
+          modelSelect.value = savedModel;
+        }
+      } catch (e) {}
+      showModelNote();
+      modelSelect.addEventListener("change", () => {
+        showModelNote();
+        try { localStorage.setItem("wisdm-model", modelSelect.value); } catch (e) {}
+      });
+
+      // ---------- suggestion chips ----------
+      document.querySelectorAll(".chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          promptBox.value = chip.dataset.prompt;
+          growBox();
+          promptBox.focus();
+        });
+      });
+
+      // ---------- composer ----------
+      function growBox() {
+        promptBox.style.height = "auto";
+        promptBox.style.height = Math.min(promptBox.scrollHeight, 180) + "px";
+      }
+      promptBox.addEventListener("input", growBox);
+      promptBox.addEventListener("keydown", (e) => {
+        // Enter sends, Shift+Enter adds a new line
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          form.requestSubmit();
+        }
+      });
+      growBox();
+
+      form.addEventListener("submit", (e) => {
+        const text = promptBox.value.trim();
+        if (!text) {
+          e.preventDefault();
+          return;
+        }
+        try { localStorage.setItem("wisdm-model", modelSelect.value); } catch (err) {}
+
+        // show the message right away + a typing indicator while Wisdm answers
+        const empty = chatsEl.querySelector(".empty");
+        if (empty) empty.remove();
+
+        const mine = document.createElement("article");
+        mine.className = "msg user";
+        const bubble = document.createElement("div");
+        bubble.className = "bubble";
+        bubble.textContent = text;
+        mine.appendChild(bubble);
+
+        const typing = document.createElement("article");
+        typing.className = "msg ai";
+        typing.innerHTML =
+          '<div class="avatar">W</div><div class="card typing"><span></span><span></span><span></span></div>';
+
+        chatsEl.append(mine, typing);
+        window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+
+        // disable AFTER the browser has collected the form values
+        setTimeout(() => {
+          sendBtn.disabled = true;
+          sendBtn.textContent = "Styling...";
+        }, 0);
+      });
+
+      // start at the latest message
+      if (chatsEl.querySelector(".msg") || document.querySelector(".error")) {
+        window.scrollTo(0, document.body.scrollHeight);
+      }
+    </script>
+  </body>
+</html>
